@@ -1,5 +1,5 @@
 from .BaseDataModel import BaseDataModel 
-from .db_schemas.File import File
+from .db_schemas.Asset import Asset
 from .enums.DataBaseEnum import DataBaseEnum
 from bson import ObjectId
 
@@ -20,10 +20,10 @@ class AssetModel(BaseDataModel):
     ]
         if DataBaseEnum.COLLECTION_ASSET_NAME.value not in all_collections:
             self.collection = self.db_client[
-                DataBaseEnum.COLLECTIOCOLLECTION_ASSET_NAMEN_FILE_NAME.value
+                DataBaseEnum.COLLECTION_ASSET_NAME.value
                 ]
            
-            indexes = File.get_indexes()
+            indexes = Asset.get_indexes()
             for index in indexes:
                 await self.collection.create_index(
                     index["key"], 
@@ -31,11 +31,11 @@ class AssetModel(BaseDataModel):
                     unique=index["unique"]
                 )
 
-    async def insert_file(self, file:File):
-        result = await self.collection.insert_one(file.model_dump(by_alias=True, exclude_none=True))
-        file.id = result.inserted_id 
+    async def insert_asset(self, asset:Asset):
+        result = await self.collection.insert_one(asset.model_dump(by_alias=True, exclude_none=True))
+        asset.id = result.inserted_id 
 
-        return file
+        return asset
 
    
     async def get_all_project_assets(self, asset_project_id: str):

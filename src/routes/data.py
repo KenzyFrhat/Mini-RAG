@@ -9,7 +9,9 @@ import logging
 from .schemes.data import ProcessRequest
 from models.ProjectModel import ProjectModel 
 from models.ChunkModel import ChunkModel
-from models.db_schemas import DataChunk
+from models.FileModel import FileModel
+from models.db_schemas import DataChunk, File
+from models.enums.FileTypeEnum import FileTypeEnum
 from bson.objectid import ObjectId
 
 logger = logging.getLogger("uvicorn.error")
@@ -34,6 +36,14 @@ async def upload_data(request:Request, project_id: str, file:UploadFile,
                 "signal":signal.value
             }
         )
+
+    project_model = await ProjectModel.create_instance(
+            db_client=request.app.db_client
+        )
+    
+    project = await project_model.get_project_or_create_one(
+            project_id=project_id
+        )
  
     file_path, file_id = data_controller.generate_unique_filepath(
         origin_filename=file.filename,
@@ -54,6 +64,18 @@ async def upload_data(request:Request, project_id: str, file:UploadFile,
                     "signal":ResponseSignal.FILE_UPLOADED_FAILED.value
                 }
             )
+
+    #store the file into database 
+    file_model = await FileModel.create_instance(db_client=request.app.db_client)
+    file = File(
+    file_project_id= project.id,
+    file_type=FileTypeEnum.FILE.value,
+    file_name=file_id,
+    file_size=os.path.getsize(file_path)
+    )
+
+    _ = await file_model.insert_file(file=file)
+    
 
     return JSONResponse(
     status_code=status.HTTP_200_OK,

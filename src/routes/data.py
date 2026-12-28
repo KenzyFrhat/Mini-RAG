@@ -34,7 +34,7 @@ async def upload_data(request:Request, project_id: str, file:UploadFile,
                 "signal":signal.value
             }
         )
-    
+ 
     file_path, file_id = data_controller.generate_unique_filepath(
         origin_filename=file.filename,
         project_id=project_id
@@ -72,7 +72,7 @@ async def process_endpoint(request:Request, project_id:str,  process_request:Pro
     overlap_size = process_request.overlap_size
     do_reset = process_request.do_reset
 
-    project_model = ProjectModel(
+    project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client
     )
 
@@ -97,10 +97,11 @@ async def process_endpoint(request:Request, project_id:str,  process_request:Pro
               }
          )
 
-    chunk_model = ChunkModel(
+    chunk_model = await ChunkModel.create_instance(
          db_client=request.app.db_client
     )
 
+    deleted_count = 0
     if do_reset :
         deleted_count = await chunk_model.delete_chunks_by_project_id(
               project_id=project.id

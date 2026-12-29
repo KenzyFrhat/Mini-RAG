@@ -56,8 +56,6 @@ class ChunkModel(BaseDataModel):
                 for chunk in batch
             ]
 
-            print(operations)
-
             await self.collection.bulk_write(operations)
 
         return len(chunks)

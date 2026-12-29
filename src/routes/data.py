@@ -7,10 +7,13 @@ import aiofiles
 from models import ResponseSignal
 import logging 
 from .schemes.data import ProcessRequest
-from models.ProjectModel import ProjectModel 
+from models.ProjectModel import ProjectModel
 from models.ChunkModel import ChunkModel
-from models.db_schemas import DataChunk
+from models.AssetModel import AssetModel
+from models.db_schemas import DataChunk, Asset
+from models.enums.AssetTypeEnum import AssetTypeEnum
 from bson.objectid import ObjectId
+
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -18,6 +21,7 @@ data_router = APIRouter(
     prefix="/api/v1/data", 
     tags=["api_v1", "data"]
 )
+
 
 @data_router.post("/upload/{project_id}")
 async def upload_data(request:Request, project_id: str, file:UploadFile, 
@@ -34,7 +38,15 @@ async def upload_data(request:Request, project_id: str, file:UploadFile,
                 "signal":signal.value
             }
         )
+
+    project_model = await ProjectModel.create_instance(
+            db_client=request.app.db_client
+        )
     
+    project = await project_model.get_project_or_create_one(
+            project_id=project_id
+        )
+ 
     file_path, file_id = data_controller.generate_unique_filepath(
         origin_filename=file.filename,
         project_id=project_id
@@ -55,24 +67,36 @@ async def upload_data(request:Request, project_id: str, file:UploadFile,
                 }
             )
 
+    #store the file into database 
+    asset_model = await AssetModel.create_instance(db_client=request.app.db_client)
+    asset = Asset(
+    asset_project_id= project.id,
+    asset_type=AssetTypeEnum.ASSET.value,
+    asset_name=file_id,
+    asset_size=os.path.getsize(file_path)
+    )
+
+    asset = await asset_model.insert_asset(asset=asset)
+    
+
     return JSONResponse(
     status_code=status.HTTP_200_OK,
     content = {
-        "signal":ResponseSignal.FILE_UPLOADE_SUCCESS.value , 
-        "file_id" : file_id
+        "signal":ResponseSignal.FILE_UPLOAD_SUCCESS.value , 
+        "stored_filename": file_id,
+        "file_id" : str(asset.id)
     }
 )
 
 
-
 @data_router.post("/process/{project_id}")
 async def process_endpoint(request:Request, project_id:str,  process_request:ProcessRequest):
-    file_id = process_request.file_id
+    
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
     do_reset = process_request.do_reset
 
-    project_model = ProjectModel(
+    project_model = await ProjectModel.create_instance(
         db_client=request.app.db_client
     )
 
@@ -80,54 +104,104 @@ async def process_endpoint(request:Request, project_id:str,  process_request:Pro
         project_id=project_id
     )
 
-    process_controller = ProcessController(project_id)
-    file_content = process_controller.get_file_content(file_id=file_id)
-
-    file_chunks = process_controller.process_file_content(
-    file_content=file_content,
-    chunk_size=chunk_size,
-    overlap_size=overlap_size
+    chunk_model = await ChunkModel.create_instance(
+        db_client=request.app.db_client
     )
 
-    if file_chunks is None or len(file_chunks) == 0:
+    asset_model = await AssetModel.create_instance(
+        db_client=request.app.db_client
+    )
+
+    project_files_ids= {}
+    if process_request.file_id:
+         asset_record = await asset_model.get_asset_record(asset_project_id=project.id, asset_name=process_request.file_id)
+
+         if asset_record is None:
+              return JSONResponse(
+                   status_code=status.HTTP_400_BAD_REQUEST,
+                   content={
+                        "signal": ResponseSignal.NO_FILES_ERROR.value
+                   }
+              )
+
+         project_files_ids = {asset_record.id: asset_record.asset_name}
+         
+
+    else:
+         
+         project_files = await asset_model.get_all_project_assets(
+              asset_project_id=project.id, 
+              asset_type=AssetTypeEnum.ASSET.value
+         )
+
+         project_files_ids = {
+              record.id : record.asset_name
+              for record in project_files
+         }
+
+    if len(project_files_ids) == 0:
          return JSONResponse(
               status_code=status.HTTP_400_BAD_REQUEST,
               content={
-                   "signal": ResponseSignal.PROCESSING_FAILED.value
+                   "signal": ResponseSignal.NO_FILES_ERROR.value
               }
          )
 
-    chunk_model = ChunkModel(
-         db_client=request.app.db_client
-    )
+    process_controller = ProcessController(project_id)
 
-    if do_reset :
-        deleted_count = await chunk_model.delete_chunks_by_project_id(
-              project_id=project.id
-         )
-
-    file_chunks_records = [
-         DataChunk(
-              chunk_text=chunk.page_content,
-              chunk_metadata=chunk.metadata,
-              chunk_order= i,
-              chunk_project_id=ObjectId(project.id)
-         )
-         for i, chunk in enumerate(file_chunks, 1)
-    ]
-
-    no_chunks =  await chunk_model.insert_many_chunks(chunks=file_chunks_records) 
+    deleted_chunks_count = 0
     
+    if do_reset :
+        deleted_chunks_count = await chunk_model.delete_chunks_by_project_id(
+            project_id=project.id
+        )
+         
+    inserted_chunks_count = 0
+    files_count = 0 
+    for asset_id, file_id in project_files_ids.items():
+        file_content = process_controller.get_file_content(file_id=file_id)
+        if file_content is None:
+             logger.error(f"Error while processing file: {file_id}")
+
+        file_chunks = process_controller.process_file_content(
+        file_content=file_content,
+        chunk_size=chunk_size,
+        overlap_size=overlap_size
+        )
+
+        if file_chunks is None or len(file_chunks) == 0:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={
+                    "signal": ResponseSignal.PROCESSING_FAILED.value
+                }
+            )
+
+
+        file_chunks_records = [
+            DataChunk(
+                chunk_text=chunk.page_content,
+                chunk_metadata=chunk.metadata,
+                chunk_order= i,
+                chunk_project_id=ObjectId(project.id), 
+                chunk_asset_id = asset_id
+
+            )
+            for i, chunk in enumerate(file_chunks, 1)
+        ]
+
+        inserted_chunks_count +=  await chunk_model.insert_many_chunks(chunks=file_chunks_records)
+        files_count += 1 
+        
     return JSONResponse(
     status_code=status.HTTP_200_OK,
     content={
         "signal": ResponseSignal.PROCESSING_SUCCESSS.value, 
-        "inserted_chunks": no_chunks,
-        "deleted_chunks" : deleted_count
+        "processed_files_count" : files_count,
+        "inserted_chunks": inserted_chunks_count,
+        "deleted_chunks" : deleted_chunks_count
     }
-) 
+    ) 
 
-
-    
 
 

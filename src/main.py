@@ -3,7 +3,7 @@ from routes import base, data
 from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
 from helpers.config import get_settings, Settings
-
+from stores.llm.LLMProviderFactory import LLMProviderFactory
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -13,6 +13,15 @@ async def lifespan(app: FastAPI):
     app.mongo_conn = AsyncMongoClient(settings.MONGODB_URL)
     app.db_client = app.mongo_conn[settings.MONGODB_DATABASE]
 
+    llm_provider_factory = LLMProviderFactory(settings)
+
+    app.generation_client = llm_provider_factory.create(provider=settings.GENERATION_BACKEND)
+    app.generation_client.set_generation_model_id(settings.GENERATION_MODEL_ID)
+
+    app.embedding_client = llm_provider_factory.create(provider=settings.EMBEDDING_BACKEND)
+    app.embedding_client.set_embedding_model_id(settings.EMBEDDING_MODEL_ID, settings.EMBEDDING_MODEL_SIZE)
+
+    
     yield
 
     # Shutdown

@@ -31,7 +31,7 @@ class OpenAIProvider(LLMInterface):
         self.logger = logging.getLogger(__name__)
 
 
-    def set_generation_model(self, model_id: str):
+    def set_generation_model_id(self, model_id: str):
         self.generation_model_id = model_id
 
     def set_embedding_model_id(self, model_id: str, embedding_size: int):

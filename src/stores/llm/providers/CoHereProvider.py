@@ -2,7 +2,6 @@ from ..LLMInterface import LLMInterface
 import cohere
 import logging 
 from ..LLMEnums import CoHereEnums, DocumentTypeEnum
-import numpy as np
 
 
 class CoHereProvider(LLMInterface):
@@ -26,7 +25,7 @@ class CoHereProvider(LLMInterface):
         self.logger = logging.getLogger(__name__)
             
 
-    def set_generation_model(self, model_id: str):
+    def set_generation_model_id(self, model_id: str):
         self.generation_model_id = model_id
 
     def set_embedding_model_id(self, model_id: str, embedding_size: int):
@@ -94,8 +93,7 @@ class CoHereProvider(LLMInterface):
                 texts=[self.process_text(text)],
                 model=self.model,
                 input_type=input_type, 
-                embedding_types=['float'], 
-                output_dimension = 1024
+                embedding_types=['float']
             )
 
             if not response  or not response.embeddings or not response.embeddings.float :

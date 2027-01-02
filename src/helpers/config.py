@@ -31,7 +31,10 @@ class Settings(BaseSettings):
     GENERATION_DEFAULE_MAX_TOKENS:int = None
     GENERATION_DEFAULE_TEMPERATURE:float = None
 
-    
+    VECTOR_DB_BACKEND:str
+    VECTOR_DB_NAME :str
+    VECTOR_DB_DISTANCE_METHOD :str
+
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env")
 
 

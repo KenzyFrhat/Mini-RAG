@@ -62,6 +62,3 @@ $ cp .env.example
 
 - update `.env` with your credentials 
 
-
-## Project Architecture
-![Image Description](src/assets/photos/ProjectArchitecture.png)

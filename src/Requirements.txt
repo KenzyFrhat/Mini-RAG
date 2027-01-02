@@ -12,3 +12,4 @@ charset-normalizer==3.5.3
 openai==3.76.1
 cohere==7.4.0
 numpy==1.26.4
+qdrant-client==1.21.0
